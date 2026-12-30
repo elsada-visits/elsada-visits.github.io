@@ -14,7 +14,7 @@ const mail=c=>{c=c.trim().toLowerCase();return c.includes('@')?c:c+'@elsada-visi
 const must=({data,error})=>{if(error)throw error;return data};
 // City names follow the app language
 const CITY={Riyadh:'الرياض',Taif:'الطائف',Dammam:'الدمام','Al-Madinah':'المدينة المنورة',Abha:'أبها',Tabuk:'تبوك',Jeddah:'جدة','Al-Kharj':'الخرج',Dhahran:'الظهران','Khamis Mushit':'خميس مشيط',Buraydah:'بريدة',Makkah:'مكة المكرمة'};
-const en=()=>localStorage.lang==='en',loc=l=>l.map(x=>{const c=x.city,n=x.name,a=x.name_ar;Object.defineProperty(x,'city',{get:()=>en()?c:CITY[c]||c,enumerable:true});if(n&&a)Object.defineProperty(x,'name',{get:()=>en()?n:a,enumerable:true});return x});
+const en=()=>localStorage.lang==='en',loc=l=>l.map(x=>{const c=x.city,n=x.name,a=x.name_ar;Object.defineProperty(x,'city_en',{value:c});Object.defineProperty(x,'city',{get:()=>en()?c:CITY[c]||c,enumerable:true});if(n&&a)Object.defineProperty(x,'name',{get:()=>en()?n:a,enumerable:true});return x});
 const A={recovery:!demo&&recovery,expired:!demo&&expired,demo,
  async forgot(e){if(demo)return;const{error}=await sb.auth.resetPasswordForEmail(e.trim().toLowerCase(),{redirectTo:location.origin+location.pathname});if(error)throw error},
  async setPassword(p){if(demo)return;const{error}=await sb.auth.updateUser({password:p});if(error)throw error},
