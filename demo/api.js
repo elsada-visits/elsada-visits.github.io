@@ -6,7 +6,7 @@ const demo=CFG.mode==='demo';
 let dbp;const idb=()=>dbp||(dbp=new Promise((ok,no)=>{const r=indexedDB.open(demo?'elsada-demo':'elsada-live',1);r.onupgradeneeded=()=>{r.result.createObjectStore('visits',{keyPath:'id'});r.result.createObjectStore('photos',{keyPath:'id'})};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}));
 const tx=async(s,m,f)=>{const d=await idb();return new Promise((ok,no)=>{const t=d.transaction(s,m),q=f(t.objectStore(s));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})};
 const L={put:(s,v)=>tx(s,'readwrite',o=>o.put(v)),get:(s,k)=>tx(s,'readonly',o=>o.get(k)),all:s=>tx(s,'readonly',o=>o.getAll())};
-const urls={};
+const urls={},till={};
 // Coming back from a password e-mail: note it before the client reads and clears the address
 const back=new URLSearchParams(location.hash.slice(1)),recovery=back.get('type')==='recovery',expired=!!back.get('error_code');
 const sb=demo?null:supabase.createClient(CFG.url,CFG.key);
@@ -25,6 +25,8 @@ const A={recovery:!demo&&recovery,expired:!demo&&expired,demo,
   try{const p=must(await sb.from('elsada_profiles').select('*').eq('id',session.user.id).single());localStorage.me=JSON.stringify(p);return A.user=p}catch(e){if(!navigator.onLine&&localStorage.me)return A.user=JSON.parse(localStorage.me);throw e}},
  async register(f){if(demo)return;const r=await fetch(CFG.url+'/functions/v1/elsada-register',{method:'POST',headers:{'Content-Type':'application/json',apikey:CFG.key},body:JSON.stringify(f)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'failed')},
  async stores(){if(demo)return DEMO.stores;try{const s=must(await sb.from('elsada_stores').select('*').eq('active',true).order('branch_no'));const a=must(await sb.from('elsada_assignments').select('store_id,staff_code,days'));s.forEach(x=>x.plan=a.filter(y=>y.store_id===x.id).map(y=>({code:y.staff_code,days:y.days})));localStorage.stores=JSON.stringify(s);return loc(s)}catch(e){if(localStorage.stores)return loc(JSON.parse(localStorage.stores));throw e}},
+ // Signed in on another browser or after installing the app: bring today's visits back from the server, so an open visit continues instead of starting twice
+ async adopt(){if(demo||!navigator.onLine)return;try{for(const{received_at,...v}of must(await sb.from('elsada_visits').select('*').eq('user_id',A.user.id).eq('visit_date',today())))if(!await L.get('visits',v.id))await L.put('visits',{...v,dirty:false})}catch(e){console.warn('adopt',e)}},
  async mine(){const v=await L.all('visits');return v.filter(x=>x.user_id===A.user.id)},
  // One visit per store every 7 days: the last finished visit of each store, from this phone and from the server
  async last(){const o={},add=l=>l.forEach(v=>{if(v.status==='done'&&!(o[v.store_id]>=v.visit_date))o[v.store_id]=v.visit_date});add(await A.mine());if(demo)add(DEMO.past.filter(v=>v.user_id===A.user.id));else{try{const l=must(await sb.from('elsada_visits').select('store_id,visit_date,status').eq('user_id',A.user.id).eq('status','done').gte('visit_date',A.shift(today(),-6)));localStorage.last=JSON.stringify(l);add(l)}catch(e){try{add(JSON.parse(localStorage.last||'[]'))}catch(x){}}}return o},
@@ -32,7 +34,7 @@ const A={recovery:!demo&&recovery,expired:!demo&&expired,demo,
  async week(date){const f=A.shift(date,-6);if(demo)return[...(await L.all('visits')),...DEMO.visits,...DEMO.past].filter(v=>v.status==='done'&&v.visit_date>=f&&v.visit_date<=date);return must(await sb.from('elsada_visits').select('store_id,visit_date,status').eq('status','done').gte('visit_date',f).lte('visit_date',date))},
  async save(v){v.dirty=!demo;await L.put('visits',v);A.sync()},
  async addPhoto(v,kind,blob,meta){const p={id:uid(),kind,...meta,path:`${A.user.id}/${v.id}/${uid()}.jpg`};await L.put('photos',{id:p.path,blob,sent:demo});v.photos.push(p);await A.save(v);return p},
- async photo(p){if(demo&&p.path.startsWith("demo:")){const[,k,s]=p.path.split(":");await DEMO.ready;return DEMO.shelf(k,+s)}if(urls[p.path])return urls[p.path];const l=await L.get('photos',p.path);if(l)return urls[p.path]=URL.createObjectURL(l.blob);if(demo)return'';const{data}=await sb.storage.from('elsada-photos').createSignedUrl(p.path,3600);return urls[p.path]=data?.signedUrl||''},
+ async photo(p){if(demo&&p.path.startsWith("demo:")){const[,k,s]=p.path.split(":");await DEMO.ready;return DEMO.shelf(k,+s)}if(urls[p.path]&&!(till[p.path]<Date.now()))return urls[p.path];const l=await L.get('photos',p.path);if(l)return urls[p.path]=URL.createObjectURL(l.blob);if(demo)return'';const{data}=await sb.storage.from('elsada-photos').createSignedUrl(p.path,3600);till[p.path]=Date.now()+3e6;return urls[p.path]=data?.signedUrl||''},
  busy:false,
  async pending(){return(await L.all('visits')).filter(v=>v.dirty&&v.user_id===A.user?.id).length},
  async sync(){if(demo||A.busy||!navigator.onLine||!A.user)return;A.busy=true;try{

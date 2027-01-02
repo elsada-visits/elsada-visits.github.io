@@ -250,6 +250,6 @@ async function start(){
  if(new URLSearchParams(location.search).get('join')){S.auth='up';if(API.demo)return auth()}
  let u=null;try{u=await API.me()}catch(e){console.warn(e)}if(API.expired&&!u)return auth(`<div class="msg bad" role="alert">${T('الرابط انتهى أو انفتح قبل. اطلب رابط جديد.','That link expired or was already used. Ask for a new one.')}</div>`,'lost');if(!u)return auth();if(API.recovery)return newPw();
  if(u.status!=='active'){await API.logout();return auth(`<div class="msg">${u.status==='pending'?T('طلبك لسا ينتظر الموافقة.','Your request is still waiting for approval.'):T('هذا الحساب موقوف، كلّم مديرك.','This account is off. Contact your manager.')}</div>`,'in')}
- navigator.storage?.persist?.();stores=await API.stores();await askWait();API.sync();go()}
+ navigator.storage?.persist?.();stores=await API.stores();await askWait();if(u.role==='merch')await API.adopt();API.sync();go()}
 window.APP={S,start,setLang:l=>{lang=l;localStorage.lang=l},route:()=>route()};start().catch(e=>{console.error(e);auth()});
 })();
